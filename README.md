@@ -55,13 +55,13 @@ All targets are at least 64 by 64 pixels at 1024×768, 768×1024, 390×844 and 1
 
 The loop is synthesized into a two-bar, in-memory WAV. Its audio buffer contains 32 contiguous copies, so musical repeats do not seek or restart the media element. Before the long buffer ends, the next element is prepared at the matching musical phase. The old element continues until the replacement's play promise resolves. Pattern and speed changes retain this swap behavior.
 
-One-off feedback and picker previews use SafeAudio. Speech ducks playback. There is no Web Audio context and no whole-song rendering. The catalog image remains ../../../images/games/narbeloops.png; its generation prompt is in [generation-prompts.json](generation-prompts.json).
+One-off feedback and picker previews use SafeAudio. Speech ducks playback. There is no Web Audio context and no whole-song rendering. The catalog image remains images/games/narbeloops.png in the `bennyshub` repository (served at /bennyshub/images/games/narbeloops.png); its generation prompt is in [generation-prompts.json](generation-prompts.json).
 
 ## Checks — 2026-10-25
 
 All GUI checks below are muted and use absolute, disposable OS-temp working directories and profiles. They run NARBE Loops only.
 
-- node --test tests/narbeloops-pattern.test.cjs tests/narbeloops-lines.test.cjs tests/choice-scan-adapter.test.cjs — 28 passing tests covering independent pips, visible-pattern edits, melodic contours, added/removed lines, whole-line sounds, old-save migration, untouched libraries, template save/reopen independence and failed-write recovery, PCM continuity and the shared scan contract.
+- node --test tests/pattern.test.cjs tests/lines.test.cjs (this repository) and node --test tests/choice-scan-adapter.test.cjs (the `bennyshub` repository) — 28 passing tests covering independent pips, visible-pattern edits, melodic contours, added/removed lines, whole-line sounds, old-save migration, untouched libraries, template save/reopen independence and failed-write recovery, PCM continuity and the shared scan contract.
 - node tests/narbeloops-browser.cjs — real Chrome key, mouse and touch events; blank roots, name-first row scans, held-Enter Back in manual/Auto modes and cancellation, Back in both directions, foreground modal return identity, live sound swaps, previews, confirmation disarming, eight-line limit, persistence, Auto/brake/parking/cancellation and all nine screens in both looks at the four required sizes. Also checks the second/third audio repeats and forced long-buffer refill, zero AudioContexts, no console errors and no missing local files.
 - node tools/run-electron-test.cjs tests/music-games-electron.cjs --loops-only — production preload and native settings; key-release editing, held-Enter and shared Back, live overlays, phase-preserving loop replacement, settings identity, row menus, live sound selection, added lines, template save/reopen and reload.
 

@@ -2,7 +2,7 @@
 window.NL = window.NL || {};
 NL.UI = (function () {
     'use strict';
-    const SCREENS = ['menu', 'beat', 'row', 'sounds', 'add', 'loops', 'pause', 'settings', 'help'];
+    const SCREENS = ['menu', 'beat', 'row', 'sounds', 'add', 'loops', 'pause', 'settings', 'help', 'unsaved'];
     let screen = 'menu', settingsFrom = 'menu', helpFrom = 'menu', pauseFrom = 'beat';
     let currentLayer = null, editingLayer = null, clearArmed = false, removeArmed = false, col = -1;
     let pickerItems = [], loopItems = [], loopsFrom = 'menu';
@@ -90,7 +90,7 @@ NL.UI = (function () {
         el.root = document.getElementById('nl'); applyLook();
         el.menu = node('section', 'nl-screen nl-center', el.root);
         const mc = card(el.menu, 'NARBE Loops'); mc.classList.add('nl-card-menu');
-        node('p', 'nl-sub', mc, 'Light up a beat. Make it yours.');
+        el.menuNote = node('p', 'nl-sub', mc, 'Light up a beat. Make it yours.');
         el.tileBeat = button('nl-tile', mc);
         const art = node('span', 'nl-art-grid', el.tileBeat);
         const lit = ['1000100010001000', '0000100000001000', '1010101010101010', '1001001010010010'];
@@ -144,8 +144,15 @@ NL.UI = (function () {
         el.loopsBack = button('nl-item nl-item-nav', lc, 'Back');
 
         el.pause = node('section', 'nl-screen nl-center', el.root);
-        const pc = card(el.pause, 'Paused'); pc.classList.add('nl-card-narrow'); el.pauseList = node('div', 'nl-list', pc);
-        el.pauseNote = node('p', 'nl-sub', pc); el.pauseNote.hidden = true;
+        const pc = card(el.pause, 'Paused'); pc.classList.add('nl-card-narrow');
+        el.pauseNote = node('p', 'nl-sub', pc); el.pauseNote.hidden = true; el.pauseNote.setAttribute('role', 'status');
+        el.pauseList = node('div', 'nl-list', pc);
+        const warning = modal('unsaved', 'Loop not saved');
+        warning.classList.add('nl-card-narrow');
+        el.warningNote = node('p', 'nl-sub', warning);
+        el.keepEditing = button('nl-item', warning, 'Keep Editing');
+        el.retry = button('nl-item', warning, 'Retry Save');
+        el.discard = button('nl-item', warning);
         el.settings = node('section', 'nl-screen nl-center', el.root);
         const stc = card(el.settings, 'Settings'); stc.classList.add('nl-card-wide'); el.settingsList = node('div', 'nl-settings-list', stc);
         el.help = node('section', 'nl-screen nl-center', el.root);
@@ -204,6 +211,7 @@ NL.UI = (function () {
         } else NL.Sound.stop();
         if (name === 'row') renderRowMenu();
         if (name === 'sounds' || name === 'add') renderPicker(name);
+        if (name === 'menu') el.menuNote.textContent = NL.Beat.unsaved() ? 'Loop not saved. Return to Make a Loop to retry.' : 'Light up a beat. Make it yours.';
         if (name === 'pause') renderPause();
         if (name === 'loops') renderLoops();
         if (name === 'settings') renderSettings();
@@ -213,7 +221,8 @@ NL.UI = (function () {
         const arrival = {menu: 'NARBE Loops. Make a loop.', beat: 'Make a loop.', row: currentLayer && currentLayer.name + '. Line options.',
             sounds: currentLayer && currentLayer.name + '. Choose a sound for the whole line.', add: 'Add a line. Choose an instrument.',
             loops: 'Saved loops. Choose a picture to open a loop.', pause: 'Paused.', settings: 'Settings.', help: 'How to play. Choose the title to hear the directions.'}[name];
-        if (!returning && arrival) NL.Input.announce(arrival);
+        if (!returning && arrival) NL.Input.announce(arrival +
+            (NL.Beat.unsaved() && ['beat', 'menu', 'pause'].includes(name) ? ' ' + saveWarning() : ''));
     }
     function onScan(state, context) {
         if (screen === 'settings' && state.id !== 'set:clear' && clearArmed) {
@@ -253,6 +262,7 @@ NL.UI = (function () {
         el.addBtn.textContent = el.addBtn.disabled ? '8 lines · Remove one to add another' : '+ Add a Line';
         setValue(el.playBtn, NL.Beat.isPlaying() ? '■ Stop' : '▶ Play', '');
         setValue(el.speedBtn, 'Speed', NL.Beat.speedName());
+        setValue(el.beatOptions, 'Options', NL.Beat.unsaved() ? 'Not saved' : '');
     }
     function beatScannables() {
         const list = NL.Beat.lines().map(L => ({ id: 'beat:' + L.id, el: el.rows[L.id].row,
@@ -263,7 +273,7 @@ NL.UI = (function () {
                 const on = NL.Beat.togglePlay(); refreshBeat(); NL.Input.announce(on ? 'Playing.' : 'Stopped.'); } },
             { id: 'beat:speed', el: el.speedBtn, speak: () => 'Speed, ' + NL.Beat.speedName(), action: () => {
                 NL.Beat.cycleSpeed(); refreshBeat(); NL.Input.announce('Speed, ' + NL.Beat.speedName()); } },
-            { id: 'beat:options', el: el.beatOptions, speak: 'Options', action: () => NL.Game.pause() }
+            { id: 'beat:options', el: el.beatOptions, speak: () => NL.Beat.unsaved() ? 'Options. Loop not saved. Retry here.' : 'Options', action: () => NL.Game.pause() }
         ]);
     }
     function openLine(L) {
@@ -364,11 +374,50 @@ NL.UI = (function () {
     // --- pause ------------------------------------------------------------------------
 
     let pauseItems = [];
+    let discardAction = null;
+    function saveWarning() {
+        return screen === 'pause' ? 'Loop not saved. Check storage and choose Retry Save.'
+            : 'Loop not saved. Choose Retry Save in Options.';
+    }
+    function saveChanged() {
+        // Wait until the edit's normal feedback has run. Announce once per outage.
+        queueMicrotask(function () {
+            if (screen !== 'pause') NL.Input.announce(NL.Beat.unsaved() ? saveWarning() : 'Loop saved.');
+        });
+    }
+    function retrySave() {
+        const ok = NL.Beat.retrySave();
+        discardAction = null;
+        show('pause', true);
+        el.pauseNote.hidden = false;
+        el.pauseNote.textContent = ok ? 'Loop saved.' : saveWarning();
+        NL.Input.announce(el.pauseNote.textContent);
+    }
+    function guardChanges(label, action) {
+        if (!NL.Beat.unsaved()) { action(); return; }
+        discardAction = action;
+        el.warningNote.textContent = 'You may lose these changes. Retry the save or keep editing.';
+        el.discard.textContent = label;
+        show('unsaved');
+        NL.Input.announce('Loop not saved. ' + el.warningNote.textContent);
+    }
+    function unsavedChoices() {
+        return [
+            { id: 'unsaved:keep', el: el.keepEditing, speak: 'Keep Editing', action: () => { discardAction = null; show('beat'); } },
+            { id: 'unsaved:retry', el: el.retry, speak: 'Retry Save', action: retrySave },
+            { id: 'unsaved:discard', el: el.discard, speak: el.discard.textContent, action: () => {
+                const action = discardAction; discardAction = null;
+                if (action) action();
+            } }
+        ];
+    }
 
     function renderPause() {
         pauseFrom = NL.Game.pausedFrom();
-        el.pauseNote.hidden = true;
+        el.pauseNote.hidden = !NL.Beat.unsaved();
+        el.pauseNote.textContent = NL.Beat.unsaved() ? saveWarning() : '';
         const list = [{ id: 'continue', label: 'Continue', action: function () { NL.Game.resume(); } }];
+        if (NL.Beat.unsaved()) list.push({ id: 'retry', label: 'Retry Save', action: retrySave });
         list.push(
             { id: 'save', label: 'Save Loop', action: saveLoop },
             { id: 'loops', label: 'Saved Loops', action: () => { loopsFrom = 'pause'; show('loops'); } },
@@ -399,7 +448,14 @@ NL.UI = (function () {
 
     function saveLoop() {
         let message;
-        try { const saved = NL.Loops.save(); message = 'Loop ' + saved.number + ' saved.'; }
+        try {
+            const saved = NL.Loops.save();
+            message = 'Loop ' + saved.number + ' saved.';
+            if (NL.Beat.unsaved()) {
+                if (!NL.Beat.retrySave()) message += ' Autosave is still unavailable.';
+                else show('pause', true);
+            }
+        }
         catch (e) { message = 'Could not save this loop. Check that storage is available.'; }
         el.pauseNote.textContent = message; el.pauseNote.hidden = false;
         NL.Input.announce(message);
@@ -423,10 +479,13 @@ NL.UI = (function () {
                 if (!template.beat.order.length) node('span', 'nl-sub', art, 'Empty loop');
                 node('span', 'nl-choice-label', b, title);
                 node('span', 'nl-btn-value', b, template.beat.order.length + ' lines · ' + M().SPEEDS[template.beat.speedIndex].name);
-                loopItems.push({ id: 'loops:' + template.id, el: b, speak: title + ', open loop', action: () => {
+                loopItems.push({ id: 'loops:' + template.id, el: b, speak: title + ', open loop', action: () => guardChanges('Open Without Saving', () => {
                     try { NL.Loops.open(template.id); show('beat'); NL.Input.announce(title + ' opened.'); }
-                    catch (e) { el.loopsNote.textContent = 'This loop could not be opened. Your current loop is unchanged.'; NL.Input.announce(el.loopsNote.textContent); }
-                } });
+                    catch (e) {
+                        if (screen !== 'loops') show('loops', true);
+                        el.loopsNote.textContent = 'This loop could not be opened. Your current loop is unchanged.'; NL.Input.announce(el.loopsNote.textContent);
+                    }
+                }) });
             });
         }
         loopItems.push({ id: 'loops:back', el: el.loopsBack, speak: 'Back', action: () => show(loopsFrom) });
@@ -615,6 +674,7 @@ NL.UI = (function () {
             case 'row': return rowScannables();
             case 'sounds': case 'add': return pickerItems;
             case 'pause': return pauseItems;
+            case 'unsaved': return unsavedChoices();
             case 'loops': return loopItems;
             case 'settings': return settingsScannables();
             case 'help': return helpScannables();
@@ -636,7 +696,7 @@ NL.UI = (function () {
     }
 
 
-    return { build, show, current, scannables, scanContext, onScan, refreshBeat, beginRowReturn, endRowReturn, editPattern: openLine,
+    return { build, show, current, scannables, scanContext, onScan, refreshBeat, beginRowReturn, endRowReturn, editPattern: openLine, saveChanged, guardChanges,
         backModal: function () { if (screen === 'row') returnToLine(); else if (screen === 'sounds') show('row'); else if (screen === 'add') { show('beat', true); NL.Input.align('beat:add'); } }
     };
 })();

@@ -3,7 +3,7 @@ window.NL = window.NL || {};
 NL.Beat = (function () {
     'use strict';
     const KEY = 'nl-beat-v1', MAX_LINES = 8;
-    let state;
+    let state, unsaved = false, unreadable = false, lastStored = null;
     const copy = value => JSON.parse(JSON.stringify(value));
     function M() { return NL.Music; }
     function defaults() {
@@ -54,7 +54,8 @@ NL.Beat = (function () {
     function validSnapshot(raw) {
         return !!(raw && raw.version === 2 && Number.isInteger(raw.speedIndex) && M().SPEEDS[raw.speedIndex] &&
             typeof raw.playing === 'boolean' && Number.isSafeInteger(raw.nextLine) && raw.nextLine > 0 &&
-            Array.isArray(raw.order) && raw.order.length <= MAX_LINES && new Set(raw.order).size === raw.order.length && raw.layers &&
+            Array.isArray(raw.order) && raw.order.length <= MAX_LINES && new Set(raw.order).size === raw.order.length &&
+            raw.layers && typeof raw.layers === 'object' && !Array.isArray(raw.layers) && Object.keys(raw.layers).length === raw.order.length &&
             raw.order.every(id => {
                 if (typeof id !== 'string' || !/^[a-z][a-z0-9-]{0,40}$/.test(id) || !Object.prototype.hasOwnProperty.call(raw.layers, id)) return false;
                 const r = raw.layers[id], option = r && M().choice(r.kind);
@@ -67,19 +68,55 @@ NL.Beat = (function () {
         if (!validSnapshot(raw)) throw Error('This saved loop could not be opened.');
         const next = normalize(raw);
         // Do not replace the current loop if it cannot be remembered durably.
-        localStorage.setItem(KEY, JSON.stringify(next));
+        write(next);
         state = next;
     }
-    function load() {
-        let raw;
-        try {
-            const stored = localStorage.getItem(KEY) || localStorage.getItem('ngb-beat-v1');
-            raw = JSON.parse(stored || 'null');
-        } catch (e) { /* A damaged loop falls back to the starting loop. */ }
-        state = normalize(raw);
-        if (raw) save();
+    // Only the old fixed-line format can be migrated. Normalizing unknown or
+    // incomplete snapshots into a playable default must never replace the original.
+    function legacyBeat(raw) {
+        if (!raw || (raw.version !== undefined && raw.version !== 1) || raw.order !== undefined ||
+            !raw.layers || typeof raw.layers !== 'object' || Array.isArray(raw.layers)) return false;
+        const ids = Object.keys(raw.layers);
+        return ids.length > 0 && ids.every(id => {
+            const row = raw.layers[id], layer = M().LAYERS.find(l => l.id === id);
+            if (!layer || !row || typeof row !== 'object' || typeof row.muted !== 'boolean') return false;
+            if (row.mine != null && !validPattern(row.mine)) return false;
+            if (row.sounds != null && (!Array.isArray(row.sounds) || row.sounds.length !== 16 || !row.sounds.every(validSound))) return false;
+            return row.sel === 'mine' ? validPattern(row.mine) : Number.isInteger(row.sel) && !!layer.presets[row.sel];
+        });
     }
-    function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* Still playable if storage is unavailable. */ } }
+    function load() {
+        let raw, migrate = false;
+        try {
+            lastStored = localStorage.getItem(KEY);
+            const stored = lastStored ?? localStorage.getItem('ngb-beat-v1');
+            raw = stored == null ? null : JSON.parse(stored);
+            migrate = legacyBeat(raw);
+            if (stored != null && !migrate && !validSnapshot(raw)) {
+                unreadable = true;
+                raw = null;
+            }
+        } catch (e) { unreadable = true; }
+        state = normalize(raw);
+        if (migrate) save();
+    }
+    function write(value) {
+        // Protect damaged beats and any newer copy saved by a different window.
+        const current = localStorage.getItem(KEY);
+        if ((current != null && (unreadable || current !== lastStored)) ||
+            (unreadable && localStorage.getItem('ngb-beat-v1') != null)) throw Error('Previous beat unavailable.');
+        const text = JSON.stringify(value);
+        localStorage.setItem(KEY, text);
+        lastStored = text;
+        unreadable = false;
+        unsaved = false;
+    }
+    function save() {
+        const wasUnsaved = unsaved;
+        try { write(state); } catch (e) { unsaved = true; }
+        if (wasUnsaved !== unsaved && NL.UI) NL.UI.saveChanged();
+        return !unsaved;
+    }
     function line(id) { const s = state.layers[id]; return s && state.order.includes(id) ? M().line(s.kind, id, s.name) : null; }
     function lines() { return state.order.map(line); }
     function ls(L) { return L && state.layers[L.id]; }
@@ -91,13 +128,13 @@ NL.Beat = (function () {
     function speedName() { return M().SPEEDS[state.speedIndex].name; }
     function status(L) { const s = ls(L); return s.muted ? 'Muted' : s.sel === 'mine' ? 'My pattern' : 'Pattern ' + (s.sel + 1); }
     function render() { NL.Sound.setLoop(NL.Synth.renderLoop(partsOf(), bpm(), 2)); }
-    function changed() { save(); render(); }
+    function changed() { const saved = save(); render(); return saved; }
     function nextPattern(L) {
         const s = ls(L), opts = L.presets.map((_, i) => i).concat(s.mine ? ['mine'] : []);
         s.sel = opts[(opts.indexOf(s.sel) + 1) % opts.length]; s.muted = false; changed();
     }
     function toggleMute(L) { ls(L).muted = !ls(L).muted; changed(); }
-    function cycleSpeed() { state.speedIndex = (state.speedIndex + 1) % M().SPEEDS.length; changed(); }
+    function cycleSpeed() { state.speedIndex = (state.speedIndex + 1) % M().SPEEDS.length; return changed(); }
     function enter() { render(); if (state.playing) NL.Sound.play(); else NL.Sound.stop(); }
     function togglePlay() {
         state.playing = !NL.Sound.isPlaying(); save();
@@ -133,6 +170,7 @@ NL.Beat = (function () {
     }
     load();
     return {
+        unsaved: () => unsaved, retrySave: save,
         MAX_LINES, lines, line, bpm, speedName, status, nextPattern, toggleMute, cycleSpeed, enter, togglePlay, toggleStep, setSound, addLine, removeLine,
         displayPattern: patternOf, ownPattern: patternOf, isMuted: L => ls(L).muted,
         soundIndex: L => ls(L).sound, layerSoundName: L => M().sounds(L)[ls(L).sound],

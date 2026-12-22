@@ -36,6 +36,10 @@ NL.Game = (function () {
     }
 
     function exit() {
+        UI().guardChanges('Exit Without Saving', leave);
+    }
+
+    function leave() {
         NL.Sound.stop();
         NL.Voice.speak('Goodbye.');
         try {

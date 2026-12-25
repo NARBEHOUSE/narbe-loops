@@ -113,7 +113,7 @@ NL.UI = (function () {
         el.rowReturn = node('div', 'nl-row-return', el.transport); el.rowReturn.hidden = true;
         node('span', 'nl-row-return-label', el.rowReturn, 'Returning to rows');
         el.rowReturnProgress = node('progress', 'nl-row-return-progress', el.rowReturn);
-        el.rowReturnProgress.setAttribute('aria-label', 'Hold Enter to return to row mode');
+        el.rowReturnProgress.setAttribute('aria-label', 'Return to row mode');
         el.rowReturnSeconds = node('span', 'nl-row-return-seconds', el.rowReturn);
         el.rowReturnSeconds.setAttribute('aria-hidden', 'true');
         const controls = node('div', 'nl-transport-controls', el.transport);
@@ -352,6 +352,7 @@ NL.UI = (function () {
         col = step;
     }
     function beginRowReturn(duration) {
+        el.rowReturnProgress.setAttribute('aria-label', 'Hold ' + window.NarbeSwitchInput.label('select') + ' to return to row mode');
         rowReturnStarted = performance.now(); rowReturnDuration = duration;
         el.rowReturnProgress.max = duration; el.rowReturnProgress.value = 0;
         el.rowReturnSeconds.textContent = Math.ceil(duration / 1000) + 's';
@@ -491,19 +492,20 @@ NL.UI = (function () {
         loopItems.push({ id: 'loops:back', el: el.loopsBack, speak: 'Back', action: () => show(loopsFrom) });
     }
     function helpLines() {
-        let auto = false;
-        try { auto = !!window.NarbeScanManager.getSettings().autoScan; } catch (e) { /* no manager */ }
+        const { select, tap, press } = window.NarbeSwitchInput.hints();
         return [
             '*Make a Loop*: light up spots to make a beat. Colored lines play together and repeat.',
             'Choose a line. Scan its *name*, then spots *1 to 16*. Choose a spot to turn it on or off. The highlight stays there. Click or tap spots to change them too.',
-            'After spot 16, a dashed outline marks *Back*. Choose Back, or hold *Enter for five seconds*, to return to the same line in row mode. A progress bar and countdown show when the return will happen. The moving play light never changes the spot you edit.',
+            'After spot 16, a dashed outline marks *Back*. Choose Back to return to the same line in row mode.' +
+                (tap ? '' : ' You can also hold *' + select + ' for five seconds*. A progress bar counts down to the return.') +
+                ' The moving play light never changes the spot you edit.',
             'Choose or tap a line’s *name* for its options in front of the loop. *Change Sound* changes the whole line while the beat keeps playing. Choose pictures to hear and compare sounds. Back leaves the sound picker, and the row menu’s Back returns to the name tile.',
             '*Add a Line* adds an empty instrument line. You can have up to eight. *Remove Line* needs two selections; moving away cancels the first one.',
             'Your loop saves automatically, including sounds and added lines. *Clear My Loop* in Settings returns to the starting loop after two selections.',
             '*Save Loop* in Options keeps a numbered template. *Saved Loops* on the main menu or in Options shows pictures of your templates. Choose one to reopen it. Editing your loop keeps saved templates unchanged.',
             '*Play or Stop*, *Speed* and *Options* are in the transport bar. Options opens Pause, with Settings and a way back to the main menu.',
             'In Pause, choose *I Need Help* to call a helper out loud. The game stays paused.',
-            auto ? 'The highlight moves by itself. *Enter* chooses on release.' : '*Tap Space* to move on release. *Hold Space* to scan backward. *Enter* chooses on release.',
+            window.NarbeSwitchInput.menuHint() + (press ? ' A press takes effect right away.' : ' A tap takes effect when you release the button.'),
             'Pips wrap when needed to stay easy to touch. There is no score, timer or way to lose.'
         ];
     }
@@ -527,7 +529,16 @@ NL.UI = (function () {
             document.removeEventListener('pointerdown', onPress, true);
             NL.Input.setEnabled(true);
         };
-        const onPress = function () { NL.Voice.cancel(); release(); };
+        const onPress = function (event) {
+            // The switch stopping the reading must not also select Read again.
+            if (event.type === 'keydown' && ['Enter', 'NumpadEnter', 'Space'].includes(event.code)) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                if (event.repeat) return;
+            }
+            NL.Voice.cancel();
+            release();
+        };
         NL.Input.setEnabled(false);
         timer = setTimeout(release, Math.ceil(text.length / 13 * 1000) + 800);
         Promise.resolve(ticket.finished).then(function (r) { if (r && r.reason !== 'timeout') release(); });
@@ -592,10 +603,7 @@ NL.UI = (function () {
             {
                 id: 'auto', label: 'Auto Scan', value: function () { return autoOn() ? 'One Switch' : 'Two Switches'; },
                 action: function () { try { sm().toggleAutoScan(); } catch (e) { /* none */ } },
-                after: function () {
-                    return autoOn() ? 'Auto scan on. One switch. The highlight moves by itself and Enter chooses.'
-                        : 'Auto scan off. Two switches. Space moves the highlight and Enter chooses.';
-                }
+                after: () => window.NarbeSwitchInput.autoHint()
             },
             {
                 id: 'speed', label: 'Scan Speed', value: speedLabel,

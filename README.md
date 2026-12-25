@@ -2,6 +2,10 @@
 
 One visual beat maker. Light up colored pips, hear the loop repeat, and return to the same loop next time. Start with Kick, Snare, Hi-hat, Bass and Melody; add up to eight sound lines. The current loop saves automatically. Save Loop also keeps optional templates you can reopen; there is no song arranger.
 
+## Hub switch controls
+
+Use **Scan** (Space by default) to move the highlight and **Select** (Enter) to choose. With **Auto Scan**, the highlight moves for you. In [Hub Settings](https://narbehouse.github.io/bennyshub/), you can change the buttons and choose whether a tap acts on press or on release. With **On Press** or hold shortcuts off, each tap acts once. To turn off Auto Scan in a game, select the same setting again to confirm.
+
 ## Controls and scan order
 
 [ACCESSIBILITY.md](../../../../ACCESSIBILITY.md) is the authority. Every screen is a CHOICE surface, including editing while music plays.
@@ -19,9 +23,9 @@ One visual beat maker. Light up colored pips, hear the loop repeat, and return t
 | Settings | Speaking, Voice, Look, Highlight Style, Highlight Color, Auto Scan, Scan Speed, Sound, Volume, Clear My Loop, Back |
 | How to Play | Read the title aloud, Back |
 
-New screens and modals start on blank. Space steps on release; holding Space for three seconds scans backward at the hub interval. Enter chooses on release. The shared hub controller owns Auto Scan, parking, brake, speech waits and row Back; there are no local copies or extra debounce. Blur, cancellation and fresh screens clear half-held input.
+New screens and modals start on blank. Scan steps and Select chooses. With repeating shortcuts, hold Scan to step backward at the Hub interval. The shared hub controller owns Auto Scan, parking, brake, speech waits and row Back; there are no local copies or extra debounce. Blur, cancellation and fresh screens clear half-held input.
 
-Selecting a line enters its name tile first. Selecting a pip toggles it and keeps the highlight on that pip. Holding Enter for five seconds inside a line returns to that same line in row mode; its release does nothing. A progress bar and seconds countdown fill the existing transport status space during the hold and disappear on release, cancellation or return. Auto waits until release before resuming, and blur, cancellation or an ownership change cancels the hold. After spot 16, the shared dashed Back outline surrounds the line; selecting it restores that same line in the main scan. Rows wrap through Back in both directions. The play light never decides which spot gets edited.
+Selecting a line enters its name tile first. Selecting a pip toggles it and keeps the highlight on that pip. With hold shortcuts, holding Select for five seconds inside a line returns to that same line in row mode; its release does nothing. A progress bar and seconds countdown fill the existing transport status space during the hold and disappear on release, cancellation or return. Auto waits until release before resuming, and blur, cancellation or an ownership change cancels the hold. After spot 16, the shared dashed Back outline surrounds the line; selecting it restores that same line in the main scan. Rows wrap through Back in both directions. The play light never decides which spot gets edited.
 
 Click or tap a pip to toggle it directly. Click or select a name tile to open the row menu over the visible loop. The background cannot take input while a modal is open, and scanning stays inside the modal. Its Back returns to that same name tile inside the line. Change Sound shows large picture choices, speaks each name and previews it on focus. The loop keeps playing through the row menu and sound picker. Selecting a sound applies it live to the entire line and keeps that choice highlighted, so sounds can be compared without reopening the picker. The picker’s Back returns to a blank row menu. Opening and closing these overlays never restarts playback, and an already stopped loop stays stopped. Individual pips only turn on or off.
 
